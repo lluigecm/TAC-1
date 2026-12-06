@@ -1,6 +1,6 @@
-# Registro de Decisões e Atividades — Entrega até a Fase 12
+# Registro de Decisões e Atividades — Entrega até a Fase 13
 
-Resumo das decisões tomadas e do que foi feito no notebook [`eda_pipeline_fase0_12.ipynb`](eda_pipeline_fase0_12.ipynb) (antes `eda_pipeline_fase0_7.ipynb` e `eda_pipeline_fase0_11.ipynb`).
+Resumo das decisões tomadas e do que foi feito no notebook [`eda_pipeline_fase0_13.ipynb`](eda_pipeline_fase0_13.ipynb) (antes `eda_pipeline_fase0_7.ipynb`, `eda_pipeline_fase0_11.ipynb` e `eda_pipeline_fase0_12.ipynb`).
 Referência das fases: *Trabalho Final – Pipeline de Ciência de Dados - Detalhe.pdf* (Profa. Trícia, 05/11/2026).
 
 ---
@@ -35,7 +35,7 @@ Todas as comparações usam as mesmas 5 dobras (`cv_esquema`), a métrica F1 da 
 | 10 | Desbalanceamento | Nível 0, 1 (peso), 2 (limiar), 1+2 | O nível 0 é ruim (F1 0,19 na árvore, 0,35 no CatBoost); todos os tratamentos ganham do nível 0 com p < 0,001. Nível 2 × 1: +0,011 na árvore (p = 0,26), +0,009 no CatBoost (p = 0,04). Nível 1+2 × 2: sem ganho (p = 0,96 e 0,09). A PR-AUC não muda | **Nível 2, sem peso de classe**: uma intervenção só, maior recall (0,88 e 0,81), não distorce as probabilidades |
 | 10 | SMOTE / reamostragem | Não testado | As alternativas que não criam dados bastaram | **Não aplicar** |
 
-## Decisões da Fase 11 (parcial)
+## Decisões da Fase 11 (primeira rodada)
 
 Escopo combinado com a equipe: busca completa para a **árvore** (grade, gap treino–validação, curva de `max_depth`); para o **CatBoost**, só as curvas de validação e o gap, que definem a faixa da busca da próxima rodada.
 
@@ -44,7 +44,7 @@ Escopo combinado com a equipe: busca completa para a **árvore** (grade, gap tre
 | 11 | Método de busca | (a) PR-AUC e limiar no fim; (b) F1 com limiar por dentro | (b) custa ~4× por candidato (~80 s no CatBoost, ~1 s na árvore) | **(b) na árvore**; no CatBoost, **(a) na exploração ampla e (b) na grade final** |
 | 11 | Paralelismo | Limitar núcleos × usar todos | Todos os 16 núcleos ficam a 100% por alguns minutos; não danifica o hardware | **Usar todos** (`n_jobs=-1`), decisão da equipe |
 | 11 | `min_samples_split` na grade | Manter × remover | Só tem efeito quando passa de 2 × `min_samples_leaf`. Nos casos em que poderia agir, trocar 2 por 100 muda o F1 em +0,001 (`min_samples_leaf=10`, p = 0,39) e em 0,000 (`min_samples_leaf=25`, p = 0,95) | **Removido** (grade de 420 → 210 combinações) |
-| 11 | Hiperparâmetros da árvore | Grade: `max_depth` 3–12, `min_samples_leaf` 10–200, `ccp_alpha` 0–0,001, gini/entropy | Melhor F1 0,558 ± 0,003; gap treino–validação 0,005 (sem overfitting); contra a configuração fixa +0,004 (p = 0,36) | **entropy, max_depth=8, min_samples_leaf=100, ccp_alpha=0,0001** |
+| 11 | Hiperparâmetros da árvore | Grade: `max_depth` 3–12, `min_samples_leaf` 10–200, `ccp_alpha` 0–0,001, gini/entropy | Melhor F1 0,558 ± 0,003; gap treino–validação 0,005 (sem overfitting); contra a configuração fixa +0,004 (p = 0,36) | ~~entropy, max_depth=8, min_samples_leaf=100, ccp_alpha=0,0001~~ — **substituída pela busca refeita na base final** (Seção 11.7, ver Auditoria): gini, max_depth=8, min_samples_leaf=200, ccp_alpha=0 |
 | 11 | Árvore: melhor × regra de 1 desvio-padrão | `max_depth=8` × `max_depth=2` | A curva de `max_depth` é plana a partir de 2 (0,556 contra 0,558) | **Melhor combinação** (decisão da equipe); explicabilidade na Fase 13 |
 | 11 | Faixa da busca do CatBoost | depth 4, 6, 8 × 1–800 iterações (lr 0,1) | A PR-AUC de validação atinge o pico em ~100 iterações (depth 4 e 6) e em ~26 (depth 8), depois cai, enquanto o treino sobe (até 0,97). A configuração fixa (6, 300) já passou do pico | **depth 4–6, poucas centenas de iterações, mais `l2_leaf_reg`** (próxima rodada) |
 
@@ -70,21 +70,31 @@ Protocolo: mesmas 5 dobras (`cv_esquema`), F1 da classe 1 com o limiar ajustado 
 |---|---|---|---|---|
 | C1 | Conjunto de preditores | 9 (atual) × 17 (+ 8 candidatas) × 16 (17 sem `AISent`) | Árvore: 17 − 9 = +0,001 (p = 0,80). CatBoost: 17 − 9 = +0,008 (p = 0,02), mas 16 − 9 = +0,005 (p = 0,20). As 8 continuam significativas só no treino; o VIF nos 17 remove 2 dummies novas | **Manter os 9** — decisão da equipe. (1) A árvore não ganha nada; (2) o ganho do CatBoost é pequeno e vem quase todo de `AISent`, que tem o mesmo risco de causalidade reversa da H3; (3) mesmo critério das Fases 9 e 10 (diferença desprezível → o mais simples); (4) adotar os 17 obrigaria a refazer as Fases 8–11 e traria `Country` (169 níveis) e a remuneração (47% de ausência) |
 | C3 | Categoria "I don't use AI tools for complex tasks" | Original × categoria → ausente × categoria → nível neutro × sem `AIComplex` | → ausente: Δ ≈ 0 (o modelo continua separando o grupo pelo `'missing'`, que passa a ser dominado por ele; a opção não remove nada). → neutro: −0,016 (árvore, p = 0,05) e −0,017 (CatBoost, p = 0,01). Sem `AIComplex`: −0,033 e −0,028 (p ≤ 0,001) | **Juntar ao nível neutro ("Neither good or bad")** — decisão da equipe. (1) Coerência com o descarte de `AISelect`: a categoria praticamente declara o não uso; (2) custa metade de retirar `AIComplex`; (3) preserva a escala ordinal de quem usa IA. A opção "→ ausente" foi descartada porque não neutraliza a categoria com a estratégia isBAD/`'missing'` |
-| C3 | Alcance da recodificação | Refazer as Fases 8–11 × aplicar daqui em diante | As Fases 8–10 comparam estratégias com a mesma base, e as diferenças entre elas continuam válidas (mesmo argumento da Seção 11.3 para o CatBoost fixo); a curva de `max_depth` da árvore é plana | **Daqui em diante** (Fase 11 restante e Fase 12); hiperparâmetros da árvore mantidos. Nova referência de F1: árvore 0,542 ± 0,006; CatBoost 0,545 ± 0,004 |
+| C3 | Alcance da recodificação | Refazer as Fases 8–11 × aplicar daqui em diante | As Fases 8–10 comparam estratégias com a mesma base, e as diferenças entre elas continuam válidas (mesmo argumento da Seção 11.3 para o CatBoost fixo); a curva de `max_depth` da árvore é plana | **Daqui em diante** (Fase 11 restante e Fase 12); hiperparâmetros da árvore mantidos (**revisto na auditoria de 05/12**: a busca da árvore foi refeita na base final, Seção 11.7). Nova referência de F1: árvore 0,542 ± 0,006; CatBoost 0,545 ± 0,004 |
 | C4 | Métrica da exploração do CatBoost | `PRAUC` interna do CatBoost × `average_precision_score` | A `PRAUC` interna interpola de outro jeito e dá valores maiores com empates (num teste: 0,453 × 0,443); na 1ª versão da busca, apontou pico na 1ª iteração para `depth=4` | **`average_precision_score`** nas previsões a cada 10 iterações (mesma métrica das Fases 9 e 10). As curvas da 11.3 ganharam uma nota: conclusão qualitativa mantida, valores absolutos não comparáveis |
-| C4 | Hiperparâmetros do CatBoost | Exploração (PR-AUC): depth {4, 5, 6} × l2_leaf_reg {1, 3, 10, 30}, lr 0,05, até 800 it.; grade final (F1 com limiar): 4 melhores + configuração fixa | Exploração plana (PR-AUC 0,514–0,517, dp ≈ 0,017). Grade final: depth 6/l2 30/380 it. = 0,5492 (gap 0,013) e depth 4/l2 3/200 it. = 0,5491 (gap 0,007). Contra a fixa: +0,004 (p = 0,32). Contra a árvore na mesma base: +0,007 (p = 0,003) | **depth=4, l2_leaf_reg=3, 200 it., lr 0,05**. Empate no F1 resolvido pelo menor gap (critério de parcimônia das Fases 9 e 10): metade do overfitting, mais raso, ~⅓ do tempo de treino. O ganho sobre a fixa não é significativo; o que a busca melhora é o gap |
+| C4 | Hiperparâmetros do CatBoost | Exploração (PR-AUC): depth {4, 5, 6} × l2_leaf_reg {1, 3, 10, 30}, lr 0,05, até 800 it.; grade final (F1 com limiar): 4 melhores + configuração fixa | Exploração plana (PR-AUC 0,514–0,517, dp ≈ 0,017). Grade final: depth 6/l2 30/380 it. = 0,5492 (gap 0,013) e depth 4/l2 3/200 it. = 0,5491 (gap 0,007). Contra a fixa: +0,004 (p = 0,32). Contra a árvore com os hiperparâmetros da 11.1: +0,007 (p = 0,003); contra a árvore re-tunada na base final (11.7), a diferença deixa de ser significativa (Fase 12) | **depth=4, l2_leaf_reg=3, 200 it., lr 0,05**. Empate no F1 resolvido pelo menor gap (critério de parcimônia das Fases 9 e 10): metade do overfitting, mais raso, ~⅓ do tempo de treino. O ganho sobre a fixa não é significativo; o que a busca melhora é o gap |
 | C2 | Variáveis de percepção (`AIAcc`, `AIComplex`) | Manter × retirar | Sem as duas, o F1 cai para 0,486 (árvore) e 0,489 (CatBoost), −0,07 (p < 0,001), abaixo da meta de 0,50, mas bem acima do baseline (0,322) | **Manter, com ressalva** — decisão da equipe. São o sinal mais forte da base e estão disponíveis no momento da decisão (questionário); a dependência do modelo em relação a elas fica registrada como limitação no relatório e na explicabilidade (Fase 13) |
 
-## Decisões da Fase 12 (comparação estatística e teste único, 24/11/2026)
+## Decisões da Fase 12 (comparação estatística e teste único, 24/11/2026; revista em 05/12/2026)
 
 Protocolo fixado **antes** de abrir o teste: seleção só no treino (mesmas 5 dobras, Nadeau-Bengio); reajuste no treino inteiro com o limiar escolhido de novo por 3 dobras internas; o teste é previsto uma única vez e **não muda nenhuma escolha**.
 
 | Decisão | Alternativas | Evidência | Escolha e motivo |
 |---|---|---|---|
 | Regra de escolha do modelo final | Maior F1 na validação × modelo mais simples | — | **Maior F1 na validação, se a diferença para a árvore for significativa (p < 0,05); senão, a árvore.** É o mesmo critério das Fases 9 a 11 (diferença desprezível → o mais simples), escrito antes de abrir o teste para que o teste não influencie a escolha |
-| Modelo final | Baseline estratificado × Árvore (Fase 11) × CatBoost (Seção 11.6) | Validação: F1 0,549 ± 0,005 (CatBoost) × 0,542 ± 0,006 (árvore) × 0,322 (baseline). CatBoost − árvore: F1 +0,007 (p = 0,003), PR-AUC +0,028 (p = 0,020) | **CatBoost** (depth 4, l2 3, 200 it., lr 0,05). A árvore fica como referência interpretável para a Fase 13 |
+| ~~Modelo final (versão de 24/11)~~ | Baseline × Árvore com os hiperparâmetros da 11.1 × CatBoost | Validação: CatBoost − árvore F1 +0,007 (p = 0,003) | ~~CatBoost~~. **Substituída em 05/12/2026** (ver "Auditoria contra o enunciado"): a árvore comparada tinha sido ajustada na base anterior à recodificação da Seção R.4, ou seja, em condições diferentes das do CatBoost |
+| Modelo final | Baseline estratificado × Árvore (busca refeita na base final, Seção 11.7) × CatBoost (Seção 11.6) | Validação: F1 0,549 ± 0,005 (CatBoost) × 0,544 ± 0,004 (árvore) × 0,322 (baseline). CatBoost − árvore: F1 +0,0046 (**p = 0,191**), PR-AUC +0,029 (p < 0,001) | **Árvore de Decisão** (gini, max_depth 8, min_samples_leaf 200, ccp_alpha 0), pela regra fixada antes do teste: a vantagem do CatBoost em F1 não é significativa. O CatBoost fica como modelo de comparação; a vantagem dele em PR-AUC é registrada como limitação |
 | Incerteza no teste | Só valor pontual × bootstrap × McNemar | — | **Bootstrap** (2.000 reamostras das linhas do teste, as mesmas para todos os modelos, para diferenças pareadas) como medida principal; **McNemar** só como complemento, porque compara acurácia e não F1 e favorece o modelo de limiar mais alto |
-| Resultado no teste (não muda a escolha) | — | CatBoost F1 0,549 [0,532; 0,566], igual à validação; árvore 0,541 [0,525; 0,556]; baseline 0,312. CatBoost − árvore: F1 +0,008 [−0,001; +0,017], PR-AUC +0,034 [+0,022; +0,046]; McNemar p < 0,001. ROC-AUC ≈ 0,70 | Critério de sucesso da Fase 6 atingido (F1 > 0,50 em todo o IC). A validação cruzada não foi otimista. Poder preditivo **moderado**, com forte dependência de `AIAcc`/`AIComplex` (Seção R.3) |
+| Manter a regra depois do resultado (05/12/2026) | Seguir a regra (árvore) × desfazer a 11.7 × trocar o critério (PR-AUC ou F1 sem significância) | Desfazer a 11.7 volta a comparar modelos em condições diferentes; trocar o critério depois de ver o resultado (e o teste) usaria o teste para escolher | **Seguir a regra** — decisão da equipe. O CatBoost fica como alternativa para quando o uso for ordenar uma lista de prioridade, a confirmar em dados novos |
+| Resultado no teste (não muda a escolha) | — | Árvore F1 0,539 [0,523; 0,554] (validação 0,544); CatBoost 0,549 [0,532; 0,566]; baseline 0,312. CatBoost − árvore: F1 +0,010 [+0,002; +0,019], PR-AUC +0,035 [+0,024; +0,047]; McNemar p < 0,001. ROC-AUC 0,69 (árvore) e 0,70 (CatBoost) | Critério de sucesso da Fase 6 atingido pela árvore (F1 > 0,50 em todo o IC). A validação cruzada não foi otimista. No teste, o CatBoost é um pouco melhor; pela regra, isso **não muda a escolha** e entra como limitação. Poder preditivo **moderado**, com forte dependência de `AIAcc`/`AIComplex` (Seção R.3) |
+
+## Decisões da Fase 13 (explicabilidade, 05/12/2026)
+
+| Decisão | Alternativas | Evidência | Escolha e motivo |
+|---|---|---|---|
+| Medida para comparar os modelos | Importâncias internas (impureza, `PredictionValuesChange`) × permutação no teste × SHAP | As importâncias internas usam escalas diferentes em cada modelo | **Permutação no teste** (9 variáveis originais, 10 repetições, F1 e PR-AUC) como referência; impureza e SHAP como apoio |
+| Explicação do modelo final (árvore) | — | Regras das folhas (13.1); permutação: só `AIComplex`, `AIAcc` e `DevType` são relevantes | Hipóteses no modelo final: H3 confirmada; H2 parcial (`DevType` sim, `OrgSize` não); H1, H4, H5 e H6 sem importância. No CatBoost, `SOVisitFreq` também é relevante (H6 confirmada nele) |
+| Indicadores de ausência (isBAD/`'missing'`) | — | A árvore final não usa nenhuma das 6 colunas de ausência em cortes (importância zero). No CatBoost, não responder `AIAcc`, `AIComplex`, `SOVisitFreq` ou `YearsCode` empurra para "adotante" (SHAP +0,23 a +0,52), mas com poucos casos | Mantidos no pipeline (a decisão da Fase 9 não muda); registrado que, com `min_samples_leaf=200`, a árvore não tem folhas pequenas o bastante para usá-los |
 
 ## Decisões da preparação da entrega (Fases 0 a 12, 24/11/2026)
 
@@ -97,6 +107,22 @@ Protocolo fixado **antes** de abrir o teste: seleção só no treino (mesmas 5 d
 | `eda_pipeline_fase0_4.ipynb` | Manter × remover | Foi restaurado do commit `c73c68b` só para consulta e não entra na entrega | **Removido** do diretório. Continua recuperável pelo git (`git show c73c68b:eda_pipeline_fase0_4.ipynb`) |
 | Formato do relatório executivo | Markdown no repositório × documento compartilhável × `.docx` | A equipe ainda não definiu o formato; os demais documentos do projeto (ficha e decisões) são Markdown versionado | **`RELATORIO_EXECUTIVO.md`** no repositório. Pode ser convertido para PDF ou Word depois, sem mudar o conteúdo |
 | Conteúdo do relatório | — | A professora pediu um relatório sem código; o enunciado pede a declaração de uso de IA no Apêndice B | Público: a professora. Linguagem de negócio, sem código e sem nomes de colunas no texto principal. Seções: resumo, problema, dados, AED, construção do modelo, resultados da Fase 12, limitações e próximos passos. Apêndice A: decisões e descartes. Apêndice B: declaração de uso de IA, a partir do rascunho da equipe (resposta 4 à professora) |
+
+## Auditoria contra o enunciado (05/12/2026)
+
+Auditoria do notebook das Fases 0–13 contra o documento da professora. Os 9 itens foram aprovados pela equipe.
+
+| # | Item | O que foi feito | Resultado |
+|---|---|---|---|
+| 1 | Árvore e CatBoost ajustados em condições diferentes | Nova Seção 11.7: a grade da 11.1 é refeita em `X_train_final` | Novos hiperparâmetros (gini, 8, 200, 0); F1 0,544 ± 0,004, gap 0,002. **Mudou o modelo final para a árvore** (ver Fase 12) |
+| 2 | Tabela comparativa no modelo da seção 10.3 | Nova Seção 12.4 com a tabela (pré-processamento, balanceamento, hiperparâmetros, F1/recall/PR-AUC na CV, gap, tempo, F1 no teste) | — |
+| 3 | Diagnóstico do modelo final (item 5 do protocolo 10.2) | Na 12.4: curva ROC, relatório por classe e taxas de erro por perfil | Falsos negativos concentrados em quem desconfia muito da IA (72%) ou a acha muito ruim em tarefas complexas (68%) |
+| 4 | Importância das indicadoras de ausência (Fase 8) | Nova Seção 13.7 | Árvore: nenhuma usada; CatBoost: SHAP por grupo |
+| 5 | Regra dos 2% sem checar MCAR (Fase 1) | Tabela de comparação das linhas removidas | Não são MCAR (quase todas sem rótulo), mas só 29 linhas rotuladas (0,12%) saem; adoção 24,1% × 31,9%, p = 0,49. Remoção mantida e justificada |
+| 6 | Duplicatas (Fase 7) | Checagem em 7.5 | 0 pessoas nas duas partições; 2 envios idênticos (0,04%); 67 perfis iguais nas 9 variáveis (1,4%), esperados em variáveis categóricas |
+| 7 | Reprodutibilidade | `requirements.txt` com versões fixas; `cache/` no `.gitignore` | — |
+| 8 | README | Nome do notebook, descrição das Fases 0–13, tempo de execução | — |
+| 9 | Cautelas da comparação | Leitura da 12.1: dobras não independentes (por isso Nadeau-Bengio) e viés de seleção (a validação aninhada fica como opcional) | — |
 
 ---
 
@@ -180,13 +206,23 @@ Protocolo fixado **antes** de abrir o teste: seleção só no treino (mesmas 5 d
   - **Atenção:** o `.md` continua sendo a versão versionada. Uma mudança em um precisa ser repetida no outro.
 - **Notebook executado do início ao fim sem erros (~34 min).** As saídas ficaram iguais às da execução anterior, exceto os tempos e a linha de `AIAcc` e `AIComplex` no Quadro de Descarte, que agora mostra "p < 0.001" no lugar de "p = 0.00".
 
+### 05/12/2026 — Auditoria contra o enunciado (Fases 0 a 13)
+- Notebook renomeado para `eda_pipeline_fase0_13.ipynb` (já continha a Fase 13).
+- Os 9 itens da auditoria foram aplicados (tabela "Auditoria contra o enunciado", acima): MCAR na regra dos 2%, duplicatas, Seção 11.7, Seção 12.4, Seção 13.7, cautelas da 12.1, `requirements.txt` com versões fixas, `cache/` no `.gitignore` e README.
+- **Mudança de resultado:** com a árvore ajustada na mesma base que o CatBoost (11.7), a vantagem do CatBoost em F1 caiu de +0,007 (p = 0,003) para +0,005 (p = 0,191). Pela regra fixada antes do teste, **o modelo final passou a ser a Árvore de Decisão** (decisão da equipe: aceitar o resultado da regra, sem trocar de critério depois de ver o teste).
+- Código das Fases 12 e 13 ajustado para seguir o modelo final (`MODELO_FINAL`) no registro, na ordem da permutação, no Quadro de Hipóteses e no Quadro de Descarte. Leituras das Fases 12 e 13 reescritas com os números da árvore.
+- O ambiente com Python 3.14 da execução anterior não existe mais; o notebook passou a rodar em Python 3.12. As saídas anteriores à Seção 11.7 ficaram iguais às da versão anterior, exceto os tempos e o número de núcleos.
+- Relatório executivo atualizado (modelo final, resultados, nova seção sobre a Fase 13, limitações). **A versão no Claude Docs ainda não foi atualizada.**
+- Notebook executado do início ao fim sem erros (~29 min, 206 células).
+
 ### Pendências para as próximas entregas
-- ~~**Fase 12:** avaliação única no teste~~ — feita (CatBoost, F1 0,549 no teste).
-- **Fase 13:** explicabilidade do CatBoost final, com a árvore como referência, incluindo a dependência em relação a `AIAcc` e `AIComplex`.
+- ~~**Fase 12:** avaliação única no teste~~ — feita (árvore, F1 0,539 no teste; antes da auditoria, CatBoost).
+- ~~**Fase 13:** explicabilidade do modelo final, incluindo a dependência em relação a `AIAcc` e `AIComplex`~~ — feita (árvore como modelo final, CatBoost como comparação).
+- Atualizar a versão do relatório no Claude Docs com o conteúdo do `RELATORIO_EXECUTIVO.md`.
 - **Fase 14:** conclusão; atualizar o relatório executivo.
 - *(Opcional)* validação cruzada aninhada.
 - ~~Conferir o ano da edição da pesquisa~~ — 2025.
-- ~~Entregas: nomes da equipe, ano e link da pesquisa, `.ipynb` e relatório executivo sem código~~ — feitas para as Fases 0 a 12.
+- ~~Entregas: nomes da equipe, ano e link da pesquisa, `.ipynb` e relatório executivo sem código~~ — feitas para as Fases 0 a 13.
 - ~~Declarar o uso de IA generativa no Apêndice B do relatório~~ — feito; a equipe deve revisar o texto.
 - Atualizar a resposta 3 à professora.
 - ~~Cosméticos: "p = 0.00" no Quadro de Descarte, comentário "(parcial)" na célula de registro da Fase 11, título deste arquivo~~ — feitos.

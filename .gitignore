@@ -4,6 +4,9 @@ survey_results_public.csv
 # Jupyter
 .ipynb_checkpoints/
 
+# Cache da busca do CatBoost (Seção 11.5 do notebook; recriado automaticamente se faltar)
+cache/
+
 # Python
 __pycache__/
 *.pyc

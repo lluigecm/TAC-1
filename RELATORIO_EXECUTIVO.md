@@ -4,7 +4,7 @@
 **Professora:** Trícia Santos Souto  
 **Equipe:** Lavínia Souza Caló de Figueiredo, Lucas Luige Costa Miranda e Sara Raquel Pinto Brandão Silva  
 **Base de dados:** Stack Overflow Developer Survey, edição 2025, com o módulo de IA e AI Agents. Disponível em <https://survey.stackoverflow.co/2025>  
-**Escopo desta entrega:** Fases 0 a 12 do pipeline. Os cálculos estão no notebook `eda_pipeline_fase0_12.ipynb`.
+**Escopo desta entrega:** Fases 0 a 13 do pipeline. Os cálculos estão no notebook `eda_pipeline_fase0_13.ipynb`.
 
 ---
 
@@ -12,14 +12,15 @@
 
 - **Pergunta:** quais desenvolvedores profissionais usam agentes de IA no trabalho? Dá para prever isso com o perfil e as percepções que eles declaram no questionário?
 - **Base:** 24.754 desenvolvedores profissionais que responderam à pergunta sobre agentes de IA. Desses, 31,9% são adotantes.
-- **Modelo final:** CatBoost (*gradient boosting*), comparado com uma Árvore de Decisão e com um classificador ingênuo, que serve de *baseline*.
+- **Modelo final:** Árvore de Decisão, comparada com um CatBoost (*gradient boosting*) e com um classificador ingênuo, que serve de *baseline*. Na validação cruzada, o CatBoost não foi significativamente melhor em F1, e a regra fixada antes do teste manda ficar com o modelo mais simples e legível.
 - **Resultado no conjunto de teste:** o modelo foi avaliado uma única vez em dados que não usou durante o desenvolvimento.
-  - O F1 da classe "adotante" ficou em **0,549**, com intervalo de 95% entre 0,532 e 0,566. A meta era 0,50.
+  - O F1 da classe "adotante" ficou em **0,539**, com intervalo de 95% entre 0,523 e 0,554. A meta era 0,50.
   - O *baseline* ingênuo fica em 0,312.
-  - O resultado no teste é igual ao estimado na validação cruzada, o que indica que a estimativa não foi otimista.
+  - O resultado no teste é praticamente igual ao estimado na validação cruzada (0,544), o que indica que a estimativa não foi otimista.
 - **Em termos práticos:**
-  - **Alcance:** o modelo encontra 78 de cada 100 adotantes.
-  - **Acerto:** de cada 100 desenvolvedores que ele aponta, 42 de fato adotam. Escolhendo ao acaso, seriam 32.
+  - **Alcance:** o modelo encontra 84 de cada 100 adotantes.
+  - **Acerto:** de cada 100 desenvolvedores que ele aponta, 40 de fato adotam. Escolhendo ao acaso, seriam 32.
+  - **Regras legíveis:** a árvore pode ser lida como um conjunto de regras de negócio (Seção 7).
 - **Principal limitação:** o poder preditivo é moderado (ROC-AUC de cerca de 0,70) e depende muito de duas percepções sobre IA:
   - a confiança na precisão da ferramenta;
   - a avaliação dela em tarefas complexas.
@@ -106,7 +107,7 @@ Seis hipóteses foram formuladas antes de olhar os dados. Todas mostraram associ
 | Desbalanceamento | Nada × peso de classe × ajuste do limiar de decisão × os dois | **Ajuste do limiar** (o limiar ficou em cerca de 0,27, em vez de 0,5). Ganha de todos sem distorcer as probabilidades |
 | Conjunto de preditores | 9 variáveis × 17 (com as 8 candidatas) | **9 variáveis.** A árvore não ganha nada. O ganho do CatBoost (+0,008) vem quase todo da opinião geral sobre IA, que tem o mesmo risco de causalidade reversa da H3 |
 | Resposta "não uso IA para tarefas complexas" | Manter × tratar como ausente × juntar ao nível neutro × retirar a pergunta | **Juntar ao nível neutro.** É coerente com a exclusão de *AISelect* e custa 0,016 de F1, metade do custo de retirar a pergunta |
-| Hiperparâmetros da árvore | 210 combinações | Profundidade 8, folhas com pelo menos 100 pessoas |
+| Hiperparâmetros da árvore | 210 combinações, refeitas na base final | Profundidade 8, folhas com pelo menos 200 pessoas |
 | Hiperparâmetros do CatBoost | 12 combinações exploradas e 4 finalistas | Profundidade 4, 200 iterações. Empatou com o melhor e tem o menor sobreajuste |
 
 **As 9 variáveis finais:**
@@ -124,56 +125,80 @@ Seis hipóteses foram formuladas antes de olhar os dados. Todas mostraram associ
 
 ## 6. Resultados (Fase 12)
 
-**Escolha do modelo, só com o treino:** a regra foi fixada antes de abrir o teste.
+**Escolha do modelo, só com o treino:** a regra foi fixada antes de abrir o teste: fica o modelo de maior F1 na validação, **desde que a diferença para a árvore seja significativa**; se não for, fica a árvore, que é mais simples e legível. Antes da comparação, a busca de hiperparâmetros da árvore foi refeita na mesma base usada pelo CatBoost, para que os dois fossem ajustados nas mesmas condições.
 
 | Modelo | F1 na validação cruzada (5 dobras) | PR-AUC |
 |---|---|---|
 | *Baseline* aleatório estratificado | 0,322 | 0,320 |
-| Árvore de Decisão | 0,542 | 0,488 |
-| **CatBoost** | **0,549** | **0,516** |
+| **Árvore de Decisão** | **0,544** | **0,488** |
+| CatBoost | 0,549 | 0,516 |
 
-O CatBoost foi melhor que a árvore em F1 (+0,007, p = 0,003) e em PR-AUC (+0,028, p = 0,020), e por isso é o **modelo final**. A árvore fica como referência interpretável.
+O CatBoost teve F1 um pouco maior (+0,005), mas a diferença **não é significativa** (p = 0,19). Pela regra, o **modelo final é a Árvore de Decisão**. O CatBoost ordena melhor os respondentes (PR-AUC +0,029, p < 0,001), mas a métrica de decisão do projeto é o F1.
 
 **Avaliação única no conjunto de teste (4.951 desenvolvedores nunca vistos):**
 
 | Modelo | F1 [IC 95%] | Precisão | Recall | PR-AUC | ROC-AUC |
 |---|---|---|---|---|---|
 | *Baseline* | 0,312 [0,290; 0,332] | 0,315 | 0,309 | 0,318 | 0,50 |
-| Árvore | 0,541 [0,525; 0,556] | 0,395 | 0,858 | 0,483 | 0,69 |
-| **CatBoost** | **0,549 [0,532; 0,566]** | **0,423** | **0,783** | **0,517** | **0,70** |
+| **Árvore (modelo final)** | **0,539 [0,523; 0,554]** | **0,396** | **0,842** | **0,482** | **0,69** |
+| CatBoost (comparação) | 0,549 [0,532; 0,566] | 0,423 | 0,783 | 0,517 | 0,70 |
 
 Os intervalos de confiança vêm de 2.000 reamostragens (*bootstrap*) do conjunto de teste.
 
 **Leitura:**
-- **A meta foi atingida:** o intervalo inteiro do CatBoost fica acima de 0,50, e os dois modelos superam o *baseline* com folga.
-- **A estimativa se confirmou:** o desempenho no teste é igual ao da validação cruzada (0,549 nos dois casos para o CatBoost).
-- **CatBoost × árvore no teste:**
-  - **Ordenação:** o CatBoost ordena melhor quem tem mais chance de adotar (PR-AUC +0,034, intervalo de +0,022 a +0,046).
-  - **F1:** a vantagem é pequena (+0,008), e o intervalo vai de −0,001 a +0,017, ou seja, encosta no zero.
-  - **Perfis diferentes:** a árvore encontra mais adotantes (86%), ao custo de mais falsos positivos. O CatBoost é mais preciso (42% contra 40%).
-- **Na prática, com o CatBoost:**
-  - **Adotantes:** de cada 100, o modelo aponta 78.
-  - **Não adotantes:** metade recebe um alerta falso. É um custo aceitável, porque o erro caro é deixar um adotante de fora.
+- **A meta foi atingida:** o intervalo inteiro da árvore fica acima de 0,50, e os dois modelos superam o *baseline* com folga.
+- **A estimativa se confirmou:** o F1 no teste (0,539) fica a 0,006 do estimado na validação cruzada (0,544).
+- **CatBoost × árvore no teste:** o CatBoost foi um pouco melhor no teste (F1 +0,010, intervalo de +0,002 a +0,019; PR-AUC +0,035). O teste serve só para medir, e por regra **não muda a escolha**, que já estava feita com o treino. Essa diferença fica registrada como limitação (Seção 8).
+- **Perfis diferentes:** a árvore encontra mais adotantes (84%), ao custo de mais alertas falsos. O CatBoost é mais preciso (42% contra 40%) e encontra 78%.
+- **Na prática, com a árvore:**
+  - **Adotantes:** de cada 100, o modelo aponta 84.
+  - **Não adotantes:** 6 de cada 10 recebem um alerta falso. O custo foi aceito na formulação, porque o erro caro é deixar um adotante de fora; mas significa que o modelo serve para **priorizar** uma lista, não para excluir pessoas.
+- **Onde o modelo erra:**
+  - **Adotantes perdidos:** concentram-se em quem desconfia muito da IA (o modelo perde 72% dos adotantes desse grupo) ou a acha muito ruim em tarefas complexas (68%).
+  - **Alertas falsos:** todos os que confiam razoavelmente na IA ou a avaliam bem em tarefas complexas são marcados como adotantes.
+  - O modelo, portanto, praticamente traduz a percepção sobre IA em previsão de adoção.
 
-## 7. Limitações
+## 7. O que o modelo aprendeu (Fase 13)
 
-1. **Poder preditivo moderado.** ROC-AUC de 0,70 e PR-AUC de 0,52 indicam que, com perfil e percepções, a adoção é previsível **só em parte**. O modelo serve para priorizar, não para decidir sozinho.
+**As regras da árvore:**
+- **Mais adotantes:** quem avalia a IA como "muito boa" em tarefas complexas e programa há menos de 10 anos (76% de adotantes). O grupo maior entre os de alta adoção (7% do treino, 56%) combina avaliação "boa, mas não ótima", cargos de adoção intermediária e confiança na IA.
+- **Menos adotantes:** quem avalia a IA como neutra ou muito ruim em tarefas complexas (o nível neutro inclui quem não a usa para isso) e desconfia muito dela (de 3% a 8% de adotantes).
+
+**Quais variáveis importam:** medimos quanto o desempenho cai quando cada variável é embaralhada no teste.
+- **Na árvore (modelo final):** só três variáveis contam: a avaliação da IA em tarefas complexas, a confiança na precisão da IA e o tipo de cargo. As outras seis têm importância nula.
+- **No CatBoost:** as mesmas três, mais a frequência de visita ao Stack Overflow e, em menor grau, o papel (gestor ou contribuidor individual). Isso explica parte da vantagem dele em ordenar os respondentes.
+
+**Hipóteses revisitadas no modelo final:**
+
+| Hipótese | O modelo confirma? |
+|---|---|
+| H1. Experiência | Não (importância nula) |
+| H2. Cargo e porte | Parcial: cargo sim, porte não |
+| H3. Confiança na IA | **Sim**: as duas percepções são as variáveis mais importantes |
+| H4. Satisfação | Não (importância nula) |
+| H5. Remoto e contribuidor individual | Não (importância nula) |
+| H6. Uso do Stack Overflow | Não na árvore; **sim no CatBoost** |
+
+As variáveis com efeito desprezível na análise exploratória (experiência, satisfação, porte, regime de trabalho) também ficaram sem importância no modelo, apesar de serem estatisticamente significativas: o tamanho do efeito antecipou o resultado melhor que o p-valor.
+
+**Ausências:** a árvore final não usa os indicadores de "não respondeu" em nenhuma regra. No CatBoost, não responder às perguntas de percepção ou de tempo de programação puxa a previsão para "adotante", mas são poucos casos.
+
+## 8. Limitações
+
+1. **Poder preditivo moderado.** ROC-AUC de 0,69 e PR-AUC de 0,48 indicam que, com perfil e percepções, a adoção é previsível **só em parte**. O modelo serve para priorizar, não para decidir sozinho.
 2. **Dependência das percepções sobre IA.** Sem a confiança na precisão da IA e a avaliação em tarefas complexas, o F1 cai para cerca de 0,49. Essas percepções podem ser consequência do uso (causalidade reversa), então o modelo **não deve ser lido como causal**. Ele mostra quem tende a adotar, não por quê.
-3. **Corte transversal e autodeclaração.** Os dados são de um único momento, respondidos pelos próprios desenvolvedores, sem verificação externa.
-4. **Viés de amostra.**
+3. **Escolha do modelo.** A árvore foi escolhida por uma regra fixada antes do teste. No teste, o CatBoost foi um pouco melhor (F1 +0,010 e melhor ordenação). Trocar de modelo depois de ver o teste seria usar o teste para escolher, o que invalidaria a estimativa. Se a prioridade passar a ser ordenar uma lista em vez de classificar, o CatBoost é a alternativa natural, a ser validada em dados novos.
+4. **Muitos alertas falsos.** Com o limiar escolhido para favorecer o recall, 6 de cada 10 não adotantes são apontados.
+5. **Corte transversal e autodeclaração.** Os dados são de um único momento, respondidos pelos próprios desenvolvedores, sem verificação externa.
+6. **Viés de amostra.**
    - **Quem responde:** quem responde à pesquisa do Stack Overflow não representa todos os desenvolvedores.
    - **Quem abandona:** cerca de um terço dos profissionais abandonou o questionário antes do bloco de IA e ficou fora da modelagem.
-5. **Hipóteses parcialmente refutadas.** Porte da empresa e papel do profissional (H2 e H5) foram em sentido oposto ao esperado. Os achados foram registrados como estão, sem reformular as hipóteses depois de ver os dados.
+7. **Hipóteses parcialmente refutadas.** Porte da empresa e papel do profissional (H2 e H5) foram em sentido oposto ao esperado. Os achados foram registrados como estão, sem reformular as hipóteses depois de ver os dados.
 
-## 8. Próximos passos
+## 9. Próximos passos
 
-- **Fase 13 — Explicabilidade:**
-  - quais variáveis mais pesam no CatBoost;
-  - como cada uma muda a probabilidade de adoção;
-  - quanto o modelo depende das percepções sobre IA.
-
-  A árvore entra como referência, com regras legíveis.
 - **Fase 14 — Conclusão:** recomendações de uso do modelo e consolidação final.
+- *(Opcional)* validação cruzada aninhada, para medir o viés de ter escolhido hiperparâmetros e modelo nas mesmas dobras.
 
 ---
 
@@ -190,7 +215,7 @@ O registro completo, com a evidência de cada decisão, está no Quadro de Decis
 | Confiança na IA e avaliação em tarefas complexas | Mantidas com ressalva | Sinal mais forte da base, disponível no momento da decisão; dependência registrada como limitação |
 | Rótulo ausente (cerca de 1/3) | Linhas fora da modelagem | O rótulo nunca é imputado |
 | Dados sintéticos e reamostragem (SMOTE) | Não usados | A classe não é rara, e o ajuste do limiar bastou |
-| Modelo final | CatBoost | Melhor F1 na validação (p = 0,003), confirmado no teste |
+| Modelo final | Árvore de Decisão | O CatBoost não foi significativamente melhor em F1 na validação (p = 0,19); regra fixada antes do teste. CatBoost mantido como comparação |
 
 ## Apêndice B — Declaração de uso de IA generativa
 
@@ -207,7 +232,8 @@ A equipe usou o **Claude Code** (assistente de programação da Anthropic), dent
 - a escolha da melhor combinação da árvore, em vez da regra de um desvio-padrão;
 - a manutenção dos 9 preditores;
 - o tratamento da resposta "não uso IA para tarefas complexas";
-- a manutenção, com ressalva, das percepções sobre IA.
+- a manutenção, com ressalva, das percepções sobre IA;
+- os itens da auditoria contra o enunciado e a aceitação do modelo final dado pela regra fixada antes do teste.
 
 Cada decisão está registrada, com a evidência, no arquivo `DECISOES.md`.
 
